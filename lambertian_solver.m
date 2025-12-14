@@ -1,4 +1,4 @@
-% Lambert;s thorem states that thetimesof flight $t$ to travel along a Keplerian orbit from $r_1$ to $r_2$ is a function of the orbit semi-major axis $a$, of the sum $r_1+r_2$ and the chord c of the triangle having $r_1$ and $r_2$ as sides. 
+% Lambert's thorem states that thetimesof flight $t$ to travel along a Keplerian orbit from $r_1$ to $r_2$ is a function of the orbit semi-major axis $a$, of the sum $r_1+r_2$ and the chord c of the triangle having $r_1$ and $r_2$ as sides. 
 
 % computes all posiible v1 and v2 along a Keplaran orbits linking r1 and r2 in transfer time t
 % v1 =
@@ -10,7 +10,7 @@
 % cw - when 1 a retrograde orbit is assumed
 % multi_revs - maximum number of multirevolutions to compute
 % requires t>0, mu>0
-function [v1,v2] = lambertian_solver(r1, r2, t, mu, cw, max_revs)
+function [v1,v2, iters] = lambertian_solver(r1, r2, t, mu, cw, max_revs)
   assert(t > 0); assert(mu > 0);
 
   c = norm(r2 - r1);
@@ -19,21 +19,31 @@ function [v1,v2] = lambertian_solver(r1, r2, t, mu, cw, max_revs)
   ir1 = r1/R1;
   ir2 = r2/R2;
 
+  % plane normal vector
   ih = cross(ir1, ir2);
+  ih = ih/norm(ih);
+
+  if ih(3) == 0
+    error("The angular momentum vector " + mat2str(ih) + " has no z component, impossible to define automatically clock or counterclockwise");
+  end
+  
   lambda = sqrt(1 - c/s);
 
-  it1=[0,0]; it2=[0,0];
+  % it1=[0,0]; it2=[0,0];
   % check if transfer angle is larger than 180deg as seen from above the z axis
   if ih(3) < 0
     lambda = -lambda;
     it1 = cross(ir1, ih);
     % it2 = cross(ir2, ir2);
     it2 = cross(ir2, ih);
-  else
+  else % ih(3) > 0
     it1 = cross(ih, ir1);
     % it2 = cross(ih, ih);
     it2 = cross(ih, ir2);
   end
+
+  it1 = it1/norm(it1);
+  it2 = it2/norm(it2);
 
   if cw
     % retrograde motion
@@ -45,7 +55,7 @@ function [v1,v2] = lambertian_solver(r1, r2, t, mu, cw, max_revs)
   % non dimensional time-of-flight
   T = sqrt(2*mu / s^3)*t;
   
-  xs = findxy(lambda, T, max_revs);
+  [xs, iters] = findxy(lambda, T, max_revs);
 
   % For each found x value we reconstruct the terminal velocities
   gamma = sqrt(mu*s/2);
@@ -68,8 +78,14 @@ function [v1,v2] = lambertian_solver(r1, r2, t, mu, cw, max_revs)
     Vt1 = vt / R1;
     Vt2 = vt / R2;
 
-    v1(i,:) = Vr1*ir1 + Vt1*it1;
-    v2(i,:) = Vr2*ir2 + Vt2*it2;
+    fprintf('|it1| = %.3e, |Vr| = %.3f, |Vt| = %.3f\n', ...
+        norm(it1), abs(Vr1), abs(Vt1));
+
+    % dot(it1, ir1)    
+    quiver3(ir1(1), ir1(2), ir1(3), it1(1), it1(2), it1(3), 'Blue', 'ShowArrowHead', 'on');
+
+    v1(i, :) = Vr1*ir1 + Vt1*it1;
+    v2(i, :) = Vr2*ir2 + Vt2*it2;
   end 
 end
 
@@ -77,8 +93,8 @@ function [tof] = x2tof2(lambda, x, N)
   a = 1 / (1 - x^2);
   if a > 0
     % ellipse
-    alfa = 2 * acos(x);
-    beta = 2 * asin(sqrt(lambda^2 / a));
+    alfa = 2 * acos(x)
+    beta = 2 * asin(sqrt(lambda^2 / a))
     if lambda < 0
       beta = -beta;
     end
@@ -98,8 +114,6 @@ function [Sj] = hypergeometricF(z, tol)
   Sj = 1;
   Cj = 1;
   err = 1;
-  Cj1 = 0;
-  Sj1 = 0;
   j = 0;
   while err > tol
     Cj1 = Cj * (3 + j) * (1 + j) / (2.5 + j) * z / (j + 1);
@@ -117,7 +131,7 @@ function [tof] = x2tof(lambda, x, N)
   lagrange = 0.2;
   dist = abs(x - 1);
   if dist < lagrange && dist > battin
-    tof = x2tof2(lambda, x, N);
+    tof = x2tof2(lambda, x, N)
     return;
   end
 
@@ -129,7 +143,7 @@ function [tof] = x2tof(lambda, x, N)
     % use battin series tof expression
     eta = z - lambda * x;
     S1 = 0.5 * (1 - lambda - x * eta);
-    Q = 4/3 * hypergeometricF(S1, 1e-11);
+    Q = 4/3 * hypergeometricF(S1, 1e-11)
     tof = (eta^3 * Q + 4 * lambda * eta) / 2 + N * pi / rho^1.5;
   else
     % use Lancaster tof expression
@@ -137,9 +151,13 @@ function [tof] = x2tof(lambda, x, N)
     g = x * z - lambda * E;
     d = 0;
     if E < 0
+      g = min(max(g, -1), 1);
       d = N * pi + acos(g);
     else
       d = log(y*(z-lambda*x) + g);
+      if ~isreal(d)
+        d = 0;
+      end
     end
     tof = (x - lambda * z - d / y) / E;
   end
@@ -147,7 +165,10 @@ end
 
 function [DT, DDT, DDDT] = dTdx(x, T, l)
   umx2 = 1 - x^2;
+  assert(isreal(T))
+  assert(isreal(umx2))
   y = sqrt(1 - l^2 * umx2);
+  assert(isreal(y))
   DT = 1/umx2 * (3 * T * x - 2 + 2 * l^3 * x / y);
   DDT = 1/umx2 * (3 * T + 5 * x * DT + 2 * (1 - l^2) * l^3 / (y^3));
   DDDT = 1/umx2 * (7 * x * DDT + 8 * DT - 6 * (1 - l^2) * l^5 * x / (y^5));
@@ -162,6 +183,7 @@ function [x0, it] = householder(lambda, T, x0, N, eps, iter_max)
   tof = 0; delta = 0; DT = 0; DDT = 0; DDDT = 0;
   while (err > eps) && it < iter_max 
     tof = x2tof(lambda, x0, N);
+    assert(isreal(tof));
     [DT, DDT, DDDT] = dTdx(x0, tof, lambda);
     delta = tof - T;
     xnew = x0 - delta * (DT^2 - delta * DDT / 2) / (DT * (DT^2 - delta * DDT) + DDDT * delta^2 / 6);
@@ -173,7 +195,7 @@ end
 
 % computes all xs, ys for a single and muti-rev solutions
 % requires |lambda|<1, T>0 
-function [xs] = findxy(lambda, T, max_revs)
+function [xs, iters] = findxy(lambda, T, max_revs)
   assert(abs(lambda) < 1)
   assert(T > 0)
   
@@ -236,12 +258,11 @@ function [xs] = findxy(lambda, T, max_revs)
     % left Householder iterations
     xl = ((M*pi + pi)/(8*T))^(2/3);
     xl = (xl - 1)/(xl + 1);
-    [xs(2*M), iters(2*M)] = householder(lambda, T, xl, M, 1e-8, 15);
+    [xs(2*M), iters(2*M)] = householder(lambda, T, xl, M, 1e-8, 15)
 
     % right Householder iterations
     xr = (8*T/(M*pi))^(2/3);
     xr = (xr - 1)/(xr + 1);
-    [xs(2*M+1), iters(2*M+1)] = householder(lambda, T, xr, M, 1e-8, 15);
+    [xs(2*M+1), iters(2*M+1)] = householder(lambda, T, xr, M, 1e-8, 15)
   end
 end
-
