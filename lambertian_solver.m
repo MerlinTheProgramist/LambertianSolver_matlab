@@ -3,7 +3,7 @@
 % computes all posiible v1 and v2 along a Keplaran orbits linking r1 and r2 in transfer time t
 % v1 =
 % v2 =
-% t = time of flight
+% t - time of flight
 % r1 - first cartesian position
 % r2 - second cartesian position
 % mu - gravity parameter
@@ -45,7 +45,7 @@ function [v1,v2, iters] = lambertian_solver(r1, r2, t, mu, cw, max_revs)
   it1 = it1/norm(it1);
   it2 = it2/norm(it2);
 
-  if cw
+  if ~cw
     % retrograde motion
     lambda = -lambda;
     it1 = -it1;
@@ -55,15 +55,15 @@ function [v1,v2, iters] = lambertian_solver(r1, r2, t, mu, cw, max_revs)
   % non dimensional time-of-flight
   T = sqrt(2*mu / s^3)*t;
   
-  [xs, iters] = findxy(lambda, T, max_revs);
-
+  [xs, iters] = findxs(lambda, T, max_revs);
+  
   % For each found x value we reconstruct the terminal velocities
   gamma = sqrt(mu*s/2);
   rho = (R1-R2)/c;
   sigma = sqrt(1-rho^2);
 
   % preallocate space
-  N = length(xs);
+  N = size(xs, 1);
   v1 = zeros(N, 3);
   v2 = zeros(N, 3);
   
@@ -78,11 +78,12 @@ function [v1,v2, iters] = lambertian_solver(r1, r2, t, mu, cw, max_revs)
     Vt1 = vt / R1;
     Vt2 = vt / R2;
 
-    fprintf('|it1| = %.3e, |Vr| = %.3f, |Vt| = %.3f\n', ...
-        norm(it1), abs(Vr1), abs(Vt1));
+    assert(~isnan(gamma))
+    % fprintf('|it1| = %.3e, |Vr| = %.3f, |Vt| = %.3f\n', ...
+    %     norm(it1), abs(Vr1), abs(Vt1));
 
     % dot(it1, ir1)    
-    quiver3(ir1(1), ir1(2), ir1(3), it1(1), it1(2), it1(3), 'Blue', 'ShowArrowHead', 'on');
+    % quiver3(ir1(1), ir1(2), ir1(3), it1(1), it1(2), it1(3), 'Blue', 'ShowArrowHead', 'on');
 
     v1(i, :) = Vr1*ir1 + Vt1*it1;
     v2(i, :) = Vr2*ir2 + Vt2*it2;
@@ -93,8 +94,8 @@ function [tof] = x2tof2(lambda, x, N)
   a = 1 / (1 - x^2);
   if a > 0
     % ellipse
-    alfa = 2 * acos(x)
-    beta = 2 * asin(sqrt(lambda^2 / a))
+    alfa = 2 * acos(x);
+    beta = 2 * asin(sqrt(lambda^2 / a));
     if lambda < 0
       beta = -beta;
     end
@@ -131,7 +132,7 @@ function [tof] = x2tof(lambda, x, N)
   lagrange = 0.2;
   dist = abs(x - 1);
   if dist < lagrange && dist > battin
-    tof = x2tof2(lambda, x, N)
+    tof = x2tof2(lambda, x, N);
     return;
   end
 
@@ -143,7 +144,7 @@ function [tof] = x2tof(lambda, x, N)
     % use battin series tof expression
     eta = z - lambda * x;
     S1 = 0.5 * (1 - lambda - x * eta);
-    Q = 4/3 * hypergeometricF(S1, 1e-11)
+    Q = 4/3 * hypergeometricF(S1, 1e-11);
     tof = (eta^3 * Q + 4 * lambda * eta) / 2 + N * pi / rho^1.5;
   else
     % use Lancaster tof expression
@@ -156,7 +157,7 @@ function [tof] = x2tof(lambda, x, N)
     else
       d = log(y*(z-lambda*x) + g);
       if ~isreal(d)
-        d = 0;
+        d = real(d);
       end
     end
     tof = (x - lambda * z - d / y) / E;
@@ -195,27 +196,27 @@ end
 
 % computes all xs, ys for a single and muti-rev solutions
 % requires |lambda|<1, T>0 
-function [xs, iters] = findxy(lambda, T, max_revs)
+function [xs, iters] = findxs(lambda, T, max_revs)
   assert(abs(lambda) < 1)
   assert(T > 0)
   
   % 1 - detect the maximum number of revolutions for which there exists a solution
-  Mmax = floor(T/pi);
+  Nmax = floor(T/pi);
   % time-of-flight for a single revolution
   T00 = acos(lambda) + lambda*sqrt(1-lambda^2);
 
-  T0 = T00 + Mmax * pi;
+  T0 = T00 + Nmax * pi;
   T1 = 2/3 * (1 - lambda^3);
   DT = 0; DDT = 0; DDDT = 0;
 
-  if T < T0 && Mmax > 0
-    % start Halley iterations from x=0, T=T0 and find Tmin (Mmax)
+  if T < T0 && Nmax > 0
+    % start Halley iterations from x=0, T=T0 and find Tmin (Nmax)
     it = 0;
     err = 1;
-    T_min = T0;
+    Tmin = T0;
     x_old = 0; x_new = 0;
     while true
-      [DT, DDT, DDDT] = dTdx(x_old, T_min, lambda);
+      [DT, DDT, DDDT] = dTdx(x_old, Tmin, lambda);
       if DT ~= 0
         x_new = x_old - DT * DDT / (DDT^2 - DT * DDDT / 2);
       end
@@ -223,23 +224,23 @@ function [xs, iters] = findxy(lambda, T, max_revs)
       if err < 1e-13 || it > 12
         break;
       end
-      Tmin = x2tof(lambda, x_new, Mmax);
+      Tmin = x2tof(lambda, x_new, Nmax);
       x_old = x_new;
       it = it + 1;
     end 
     
     if Tmin > T
-      Mmax = Mmax - 1
+      Nmax = Nmax - 1;
     end
   end 
 
   % limit the maximum number of revolutions computed
-  Mmax = min(Mmax, max_revs);
+  Nmax = min(Nmax, max_revs);
   
   % 2 - allocate memory for the output
-  iters = zeros(Mmax * 2 + 1);
-  xs = zeros(Mmax * 2 + 1);
-  
+  iters = zeros(Nmax * 2 + 1, 1);
+  xs = zeros(Nmax * 2 + 1, 1);
+
   % 3 - find all solutions in x,y
   % 3.1 - initial guess
   if T >= T00
@@ -254,15 +255,15 @@ function [xs, iters] = findxy(lambda, T, max_revs)
   [xs(1), iters(1)] = householder(lambda, T, xs(1), 0, 1e-5, 15);
 
   % multi revolution solutions
-  for M=1:Mmax+1;
+  for i=1:Nmax
     % left Householder iterations
-    xl = ((M*pi + pi)/(8*T))^(2/3);
+    xl = ((i*pi + pi)/(8*T))^(2/3);
     xl = (xl - 1)/(xl + 1);
-    [xs(2*M), iters(2*M)] = householder(lambda, T, xl, M, 1e-8, 15)
+    [xs(2*i), iters(2*i)] = householder(lambda, T, xl, i, 1e-8, 15);
 
     % right Householder iterations
-    xr = (8*T/(M*pi))^(2/3);
+    xr = (8*T/(i*pi))^(2/3);
     xr = (xr - 1)/(xr + 1);
-    [xs(2*M+1), iters(2*M+1)] = householder(lambda, T, xr, M, 1e-8, 15)
+    [xs(2*i+1), iters(2*i+1)] = householder(lambda, T, xr, i, 1e-8, 15);
   end
 end
