@@ -13,8 +13,10 @@
 function [v1,v2, iters] = lambertian_solver(r1, r2, t, mu, cw, max_revs)
   assert(t > 0); assert(mu > 0);
 
+  % 1 - Getting lambda and T
   c = norm(r2 - r1);
-  R1 = norm(r1); R2 = norm(r2); 
+  R1 = norm(r1);
+  R2 = norm(r2); 
   s = (R1 + R2 + c)/2;
   ir1 = r1/R1;
   ir2 = r2/R2;
@@ -29,7 +31,6 @@ function [v1,v2, iters] = lambertian_solver(r1, r2, t, mu, cw, max_revs)
   
   lambda = sqrt(1 - c/s);
 
-  % it1=[0,0]; it2=[0,0];
   % check if transfer angle is larger than 180deg as seen from above the z axis
   if ih(3) < 0
     lambda = -lambda;
@@ -45,7 +46,7 @@ function [v1,v2, iters] = lambertian_solver(r1, r2, t, mu, cw, max_revs)
   it1 = it1/norm(it1);
   it2 = it2/norm(it2);
 
-  if ~cw
+  if cw
     % retrograde motion
     lambda = -lambda;
     it1 = -it1;
@@ -55,19 +56,81 @@ function [v1,v2, iters] = lambertian_solver(r1, r2, t, mu, cw, max_revs)
   % non dimensional time-of-flight
   T = sqrt(2*mu / s^3)*t;
   
-  [xs, iters] = findxs(lambda, T, max_revs);
+  % 2 - We now have lambda, T and we will find all x
+  % 2.1 - Let us first detect the maximum number of revolutions for which there exists a solution
+  Nmax = floor(T/pi);
+  % time-of-flight for a single revolution
+  T00 = acos(lambda) + lambda*sqrt(1-lambda^2);
+  T0 = T00 + Nmax * pi;
+  T1 = 2/3 * (1 - lambda^3);
+  DT = 0; DDT = 0; DDDT = 0;
+
+  if T < T0 && Nmax > 0
+    % start Halley iterations from x=0, T=T0 and find Tmin (Nmax)
+    it = 0;
+    err = 1;
+    Tmin = T0;
+    x_old = 0; x_new = 0;
+    while true
+      [DT, DDT, DDDT] = dTdx(x_old, Tmin, lambda);
+      if DT ~= 0
+        x_new = x_old - DT * DDT / (DDT^2 - DT * DDDT / 2);
+      end
+      err = abs(x_old - x_new);
+      if err < 1e-13 || it > 12
+        break;
+      end
+      Tmin = x2tof(lambda, x_new, Nmax);
+      x_old = x_new;
+      it = it + 1;
+    end 
+    
+    if Tmin > T
+      Nmax = Nmax - 1;
+    end
+  end 
+
+  % limit the maximum number of revolutions computed
+  Nmax = min(Nmax, max_revs);
   
-  % For each found x value we reconstruct the terminal velocities
+  % preallocate space
+  v1 = zeros(Nmax*2+1, 3);
+  v2 = zeros(Nmax*2+1, 3);
+  iters = zeros(Nmax * 2 + 1, 1);
+  xs = zeros(Nmax * 2 + 1, 1);
+
+  % 3 - find all solutions in x,y
+  % 3.1 - initial guess
+  if T >= T00
+    xs(1) = -(T - T00)/(T - T00 + 4);
+  elseif T <= T1
+    xs(1) = T1 * (T1 - T) / (2/5 * (1 - lambda^5) * T) + 1;
+  else % T1 < T < T00
+    xs(1) = (T/T00)^(0.69314718055994529*log(T1/T00)) - 1;
+  end
+
+  % 3.1.2 start Hoseholder iterations from x0 and find xs, ys
+  [xs(1), iters(1)] = householder(lambda, T, xs(1), 0, 1e-5, 15);
+
+  % multi revolution solutions
+  for i=1:Nmax
+    % left Householder iterations
+    xl = ((i*pi + pi)/(8*T))^(2/3);
+    xl = (xl - 1)/(xl + 1);
+    [xs(2*i), iters(2*i)] = householder(lambda, T, xl, i, 1e-8, 15);
+
+    % right Householder iterations
+    xr = (8*T/(i*pi))^(2/3);
+    xr = (xr - 1)/(xr + 1);
+    [xs(2*i+1), iters(2*i+1)] = householder(lambda, T, xr, i, 1e-8, 15);
+  end
+  
+  % 4 - For each found x value we reconstruct the terminal velocities
   gamma = sqrt(mu*s/2);
   rho = (R1-R2)/c;
   sigma = sqrt(1-rho^2);
-
-  % preallocate space
-  N = size(xs, 1);
-  v1 = zeros(N, 3);
-  v2 = zeros(N, 3);
   
-  for i=1:N
+  for i=1:size(xs, 1)
     x = xs(i);
     y = sqrt(1 - lambda^2 + lambda^2 * x^2);
 
@@ -152,13 +215,13 @@ function [tof] = x2tof(lambda, x, N)
     g = x * z - lambda * E;
     d = 0;
     if E < 0
-      g = min(max(g, -1), 1);
+      % g = min(max(g, -1), 1);
       d = N * pi + acos(g);
     else
       d = log(y*(z-lambda*x) + g);
-      if ~isreal(d)
-        d = real(d);
-      end
+      % if ~isreal(d)
+      %   d = real(d);
+      % end
     end
     tof = (x - lambda * z - d / y) / E;
   end
@@ -191,79 +254,5 @@ function [x0, it] = householder(lambda, T, x0, N, eps, iter_max)
     err = abs(x0 - xnew);
     x0 = xnew;
     it = it + 1;
-  end
-end
-
-% computes all xs, ys for a single and muti-rev solutions
-% requires |lambda|<1, T>0 
-function [xs, iters] = findxs(lambda, T, max_revs)
-  assert(abs(lambda) < 1)
-  assert(T > 0)
-  
-  % 1 - detect the maximum number of revolutions for which there exists a solution
-  Nmax = floor(T/pi);
-  % time-of-flight for a single revolution
-  T00 = acos(lambda) + lambda*sqrt(1-lambda^2);
-
-  T0 = T00 + Nmax * pi;
-  T1 = 2/3 * (1 - lambda^3);
-  DT = 0; DDT = 0; DDDT = 0;
-
-  if T < T0 && Nmax > 0
-    % start Halley iterations from x=0, T=T0 and find Tmin (Nmax)
-    it = 0;
-    err = 1;
-    Tmin = T0;
-    x_old = 0; x_new = 0;
-    while true
-      [DT, DDT, DDDT] = dTdx(x_old, Tmin, lambda);
-      if DT ~= 0
-        x_new = x_old - DT * DDT / (DDT^2 - DT * DDDT / 2);
-      end
-      err = abs(x_old - x_new);
-      if err < 1e-13 || it > 12
-        break;
-      end
-      Tmin = x2tof(lambda, x_new, Nmax);
-      x_old = x_new;
-      it = it + 1;
-    end 
-    
-    if Tmin > T
-      Nmax = Nmax - 1;
-    end
-  end 
-
-  % limit the maximum number of revolutions computed
-  Nmax = min(Nmax, max_revs);
-  
-  % 2 - allocate memory for the output
-  iters = zeros(Nmax * 2 + 1, 1);
-  xs = zeros(Nmax * 2 + 1, 1);
-
-  % 3 - find all solutions in x,y
-  % 3.1 - initial guess
-  if T >= T00
-    xs(1) = -(T - T00)/(T - T00 + 4);
-  elseif T < T1
-    xs(1) = T1 * (T1 - T) / (2/5 * (1 - lambda^5) * T) + 1;
-  else % T1 < T < T00
-    xs(1) = (T/T00)^(0.69314718055994529*log(T1/T00)) - 1;
-  end
-
-  % 3.1.2 start Hoseholder iterations from x0 and find xs, ys
-  [xs(1), iters(1)] = householder(lambda, T, xs(1), 0, 1e-5, 15);
-
-  % multi revolution solutions
-  for i=1:Nmax
-    % left Householder iterations
-    xl = ((i*pi + pi)/(8*T))^(2/3);
-    xl = (xl - 1)/(xl + 1);
-    [xs(2*i), iters(2*i)] = householder(lambda, T, xl, i, 1e-8, 15);
-
-    % right Householder iterations
-    xr = (8*T/(i*pi))^(2/3);
-    xr = (xr - 1)/(xr + 1);
-    [xs(2*i+1), iters(2*i+1)] = householder(lambda, T, xr, i, 1e-8, 15);
   end
 end
