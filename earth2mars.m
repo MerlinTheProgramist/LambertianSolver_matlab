@@ -1,5 +1,5 @@
-function earth2mars()
-  clear all; 
+function []=earth2mars(tof)
+  % clear all; 
   % Astronomical unit (km)
   AU = 149.6e6;
   % Earth's position (AU)
@@ -14,7 +14,7 @@ function earth2mars()
   iM = deg2rad(1.850);
 
   % time of flight (day)
-  tof = 640;% ((rand() + 2) / 4 * 1000 + 0.1);
+  % tof = 640;% ((rand() + 2) / 4 * 1000 + 0.1);
   % tof = 1;
   % Sun's gravitational parameter (km^3/day^2)
   muS = 1.32712440018e11 * ((60*60*24)^2) / AU^3;
@@ -27,15 +27,16 @@ function earth2mars()
   TE = 2*pi*sqrt(norm(rE)^3/muS)
   TM = 2*pi*sqrt(norm(rM)^3/muS)
 
-  [rEs, vEs] = generate_ephemerides(rE, hE, TE, 100);
-  [rMs, vMs] = generate_ephemerides(rM, hM, TM, 100);
+  [rEs, vEs] = generate_ephemerides(rE, hE, TE, TE, 100);
+  [rMs, vMs] = generate_ephemerides(rM, hM, TM, TM, 100);
   
   vE = vEs(1, :);
   vM = vMs(1, :);
   
   [v0,v1, revs] = lambertian_solver(rE, rM, tof, muS, false, 100)  
 
-  clf; figure(1);
+  clf;
+  figure(1);
   % draw the Sun
   scatter3(0,0,0, 'Yellow', 'g', 'fill', 'DisplayName', "Sun");
   hold on; 

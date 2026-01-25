@@ -10,7 +10,7 @@ function [xs,ys,zs] = plot_lambert(r, v, T, mu, N, units)
     xs(i) = r(1)/units;
     ys(i) = r(2)/units;
     zs(i) = r(3)/units;
-    [r, v] = propagate_lagrangian_u(r,v,dt,mu);
+    [r, v] = propagate_lagrangian(r,v,dt,mu);
   end
 end
 

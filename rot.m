@@ -1,3 +1,4 @@
-function out = rot(vec, axis, angle)
-  out = vec * cos(angle) + cross(axis, vec)*sin(angle) + axis*dot(axis, vec)*(1 - cos(angle));
+function out = rot(v, axis, angle)
+  % Rodrigues' rotation formula 
+  out = v*cos(angle) + cross(axis, v)*sin(angle) + axis*dot(axis, v)*(1 - cos(angle));
 end
