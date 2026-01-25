@@ -14,7 +14,8 @@ function [rs, vs] = generate_ephemerides(ir, h, T, TT,  N)
   
   ts = linspace(0, TT, N);
   for i = 1:N
-    rs(i, :) = ir*cos(a*ts(i)) + cross(h, ir)*sin(a*ts(i)) + h*dot(h, ir)*(1 - cos(a*ts(i)));
-    vs(i, :) = cross(h, rs(i, :)/norm(ir)) * v;
+    r = rot(ir, h, a*ts(i));
+    rs(i, :) = r;
+    vs(i, :) = cross(h, r/norm(r)) * v;
   end
 end

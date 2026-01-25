@@ -1,13 +1,13 @@
 function planner()
   clear all; 
-  N = 100;
+  N = 200;
 
   % astronomical unit (km)
   AU = 149.6e6;
   % initial Earth position (AU)
   irE = [0, 1, 0] * AU  / AU;
   % initial Mars position (AU)
-  irM = [1, 0, 0] * 228e6 / AU;
+  irM = [0, 1, 0] * 228e6 / AU;
   % Sun's gravitational parameter (AU^3/day^2)
   muS = 1.32712440018e11 * ((60*60*24)^2) / AU^3;
 
@@ -18,10 +18,12 @@ function planner()
 
 
   hE = [0 0 1];
-  hM = hE;
-  % hM = [0 sin(iM) cos(iM)] * [cos(OmegaM) -sin(OmegaM) 0; sin(OmegaM) cos(OmegaM) 0; 0 0 1];
   
-
+  % adjust Mars orbit inclination
+  asc_node = rot(irE, hE, OmegaM);
+  irM = rot(irM, asc_node/norm(asc_node), iM);
+  hM = rot(hE, asc_node/norm(asc_node), iM);
+  hM = hM/norm(hM);
 
   % oribtal periods
   TE = 2*pi*sqrt(norm(irE)^3/muS)
@@ -29,17 +31,18 @@ function planner()
 
   Tsync = 1/abs(1/TM - 1/TE)
   
+  % predicted optimal tof
   a = (norm(irE)+norm(irM))/2;
   mid_tof = pi*sqrt(a^3 / muS);
-  tofW = min(200, mid_tof);
 
-  dvs = zeros(N, N);
   % times of flight (days)
-  tofs = linspace(mid_tof-tofW, mid_tof+tofW, N);
+  tofs = linspace(max(1, mid_tof-Tsync), mid_tof+Tsync, N);
 
   % times of deperature (days)
-  tods = linspace(0, Tsync, N)
+  tods = linspace(0, Tsync, N);
     
+  % allocate result matrices
+  dvs = zeros(N, N);
   v0s = zeros(N, N, 3);
   v1s = zeros(N, N, 3);
 
@@ -54,18 +57,19 @@ function planner()
     vE = vEs(w, :);
     % for each time of flight
     for t=1:N 
-      tof = tofs(t)
+      tof = tofs(t);
 
-      % rM = rMs(w, :);
-      % vM = vMs(w, :);
+      % correct Mars position and velocity by tof
       rM = rot(rMs(w, :), hM, 2*pi*tof/TM);
       vM = rot(vMs(w, :), hM, 2*pi*tof/TM);
          
-      [v0,v1,iters] = lambertian_solver(rE, rM, tof, muS, false, 100);
-      % [rv0,rv1,riters] = lambertian_solver(rE, rM, tof, muS, true, 4);
-      % v0 = [v0 ; rv0];
-      % v1 = [v1 ; rv1];
-      % iters = [iters ; riters];
+      % generate prograde and retrograde solutions to lambert's problem
+      [v0,v1,iters] = lambertian_solver(rE, rM, tof, muS, false, 4);
+      [rv0,rv1,riters] = lambertian_solver(rE, rM, tof, muS, true, 4);
+      v0 = [v0 ; rv0];
+      v1 = [v1 ; rv1];
+      iters = [iters ; riters];
+
 
       % find minimal deltaV for this loop
       solutions = size(v0,1);
@@ -82,12 +86,14 @@ function planner()
 
   % find the best deltaV option
   min_dv = min(dvs, [], 'all');
-  [bw, bt] = find(dvs == min_dv,1)
+  [bw, bt] = find(dvs == min_dv,1);
+  % bw = 4;
+  % bt = 150
   assert(min_dv == dvs(bw, bt));
 
   brE = rEs(bw, :);
   % brM = rMs(bw, :);
-  brM = rot(rMs(bw,:), hM, 2*pi*tofs(bt)/Tsync);
+  brM = rot(rMs(bw,:), hM, 2*pi*tofs(bt)/TM);
 
   bv0 = reshape(v0s(bw, bt, :), 1, 3);
   bv1 = reshape(v1s(bw, bt, :), 1, 3);
@@ -97,20 +103,21 @@ function planner()
   clf;
   subplot(1, 2, 1);
   hold on;
-  pc_gradient = round(min_dv):2:round(min_dv)+50;
+  pc_gradient = round(min_dv):2:round(min_dv)+30;
 
   dates = arrayfun(@(d) datetime("today")+days(d), tods);
   years = arrayfun(@(date) year(date) + (day(date, 'dayofyear') - 1)/365.2422, dates);
-  HM = contourf(years, tofs, dvs*AU/(24*60*60), pc_gradient, 'ShowText', 'on');
+  contourf(years, tofs, dvs*AU/(24*60*60), pc_gradient, 'ShowText', 'on');
 
-  title("Earth-Mars transfer options (delta V [km/s])")
+  colormap turbo;
+  
+  title("Earth-Mars transfer options (total delta V [km/s])")
   subtitle("Assuming Earth-Mars conjunction is today");
   ylabel("transfer time [days]");
   xlabel("departure date [year]");
   
   % mark the best option
-  plot(years(bw), tofs(bt), "or");
-
+  plot(years(bt), tofs(bw), "rx");
 
   % plot the best transfer orbit in terms of deltaV
   hold off;
@@ -133,5 +140,9 @@ function planner()
   % draw orbits
   plot3(rEs(1:round(N*TE/Tsync), 1), rEs(1:round(N*TE/Tsync), 2), rEs(1:round(N*TE/Tsync), 3), '--Blue', 'HandleVisibility', 'off');
   plot3(rMs(1:round(N*TM/Tsync), 1), rMs(1:round(N*TM/Tsync), 2), rMs(1:round(N*TM/Tsync), 3), '--Red', 'HandleVisibility', 'off');
+
+  % quiver3(0,0,0, hM(1), hM(2), hM(3));
+  axis equal;
+  
   hold off;
 end

@@ -1,4 +1,6 @@
-function []=earth2mars(tof)
+% ang - angle in radians between earth and mars
+% tof - time of flight
+function []=earth2mars(ang, tof)
   % clear all; 
   % Astronomical unit (km)
   AU = 149.6e6;
@@ -6,7 +8,7 @@ function []=earth2mars(tof)
   rE = [0, 1, 0]/norm([0,1,0]) * AU  / AU;
   % Mars's position (AU)
   % rM = [sin(pi*3/2), cos(pi*3/2), 0] * 228e6 / AU;
-  rM = [0.00001 -1 0]*228e6 / AU;
+  rM = [0.000000001 1 0]*228e6 / AU;
   
   % Longitude of the ascending node of Mars orbit with respect to Earth's (rad) 
   OmegaM = deg2rad(49.6); 
@@ -14,15 +16,19 @@ function []=earth2mars(tof)
   iM = deg2rad(1.850);
 
   % time of flight (day)
-  % tof = 640;% ((rand() + 2) / 4 * 1000 + 0.1);
-  % tof = 1;
+  % tof = 360;
   % Sun's gravitational parameter (km^3/day^2)
   muS = 1.32712440018e11 * ((60*60*24)^2) / AU^3;
   
   
   hE = [0 0 1];
-  % hM = [0 sin(iM) -cos(iM)] * [cos(OmegaM) -sin(OmegaM) 0; sin(OmegaM) cos(OmegaM) 0; 0 0 1];
-  hM = hE;
+  % hM = [0 sin(iM) cos(iM)] * [cos(OmegaM) -sin(OmegaM) 0; sin(OmegaM) cos(OmegaM) 0; 0 0 1];
+
+  % adjust the angle
+  rM = rot(rM, rot(rE, hE, OmegaM), iM);
+  hM = rot(hE, rM, iM);
+  rM = rot(rM, hM, ang)
+  % hM = hE;
 
   TE = 2*pi*sqrt(norm(rE)^3/muS)
   TM = 2*pi*sqrt(norm(rM)^3/muS)
@@ -48,7 +54,7 @@ function []=earth2mars(tof)
   
   [xs, ys, zs] = plot_lambert(rE, v0(1, :), tof, muS, 60, 1);
   dV = delta_v(vE, vM, v0(1,:), v1(1,:))*AU/(24*60*60);
-  orb = plot3(xs, ys, zs, '-o', 'DisplayName', "Lambert solution (0 revs.) dV="+num2str(dV)+"km/s");
+  orb = plot3(xs, ys, zs, 'g-', 'DisplayName', "Lambert solution (0 revs.) dV="+num2str(dV)+"km/s");
 
   solutions = size(v0, 1)
   for i=2:2:solutions
@@ -63,22 +69,9 @@ function []=earth2mars(tof)
     % vec = quiver3(rE(1), rE(2), rE(3), v0(i, 1)*10, v0(i, 2)*10, v0(i, 3)*10);
   end
 
-
-  % rE = rE / AU;
-  % rM = rM / AU;
-  % v0 = v0 / AU;
-  % v1 = v1 / AU;
-
   % draw planets
   scatter3(rE(1), rE(2), rE(3), 'Blue', 'g', 'fill', 'DisplayName', "Earth");
   scatter3(rM(1), rM(2), rM(3), 'Red', 'g', 'fill', 'DisplayName', "Mars");
-
-  quiver3(rE(1), rE(2), rE(3), vE(1)*100, vE(2)*100, vE(3)*100, 'HandleVisibility', 'off');
-  quiver3(rM(1), rM(2), rM(3), vM(1)*100, vM(2)*100, vM(3)*100, 'HandleVisibility', 'off');
-
-  quiver3(rE(1), rE(2), rE(3), v0(1)*100, v0(2)*100, v0(3)*100, 'HandleVisibility', 'off');
-  quiver3(rM(1), rM(2), rM(3), v1(1)*100, v1(2)*100, v1(3)*100, 'HandleVisibility', 'off');
-  
 
   % draw orbits
   plot3(rEs(:, 1), rEs(:, 2), rEs(:, 3), '--Blue', 'HandleVisibility', 'off');
