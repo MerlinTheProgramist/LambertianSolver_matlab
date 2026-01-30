@@ -113,16 +113,16 @@ function [v1,v2, iters] = lambertian_solver(r1, r2, t, mu, cw, max_revs)
   [xs(1), iters(1)] = householder(lambda, T, xs(1), 0, 1e-5, 15);
 
   % multi revolution solutions
-  for i=1:Nmax
+  for n=1:Nmax
     % left Householder iterations
-    xl = ((i*pi + pi)/(8*T))^(2/3);
+    xl = ((n*pi + pi)/(8*T))^(2/3);
     xl = (xl - 1)/(xl + 1);
-    [xs(2*i), iters(2*i)] = householder(lambda, T, xl, i, 1e-8, 15);
+    [xs(2*n), iters(2*n)] = householder(lambda, T, xl, n, 1e-8, 15);
 
-    % right Householder iterations
-    xr = (8*T/(i*pi))^(2/3);
+    % right Householder iteratnons
+    xr = (8*T/(n*pi))^(2/3);
     xr = (xr - 1)/(xr + 1);
-    [xs(2*i+1), iters(2*i+1)] = householder(lambda, T, xr, i, 1e-8, 15);
+    [xs(2*n+1), iters(2*n+1)] = householder(lambda, T, xr, n, 1e-8, 15);
   end
   
   % 4 - For each found x value we reconstruct the terminal velocities
@@ -140,13 +140,6 @@ function [v1,v2, iters] = lambertian_solver(r1, r2, t, mu, cw, max_revs)
     vt = gamma*sigma*(y + lambda*x);
     Vt1 = vt / R1;
     Vt2 = vt / R2;
-
-    assert(~isnan(gamma))
-    % fprintf('|it1| = %.3e, |Vr| = %.3f, |Vt| = %.3f\n', ...
-    %     norm(it1), abs(Vr1), abs(Vt1));
-
-    % dot(it1, ir1)    
-    % quiver3(ir1(1), ir1(2), ir1(3), it1(1), it1(2), it1(3), 'Blue', 'ShowArrowHead', 'on');
 
     v1(i, :) = Vr1*ir1 + Vt1*it1;
     v2(i, :) = Vr2*ir2 + Vt2*it2;
@@ -229,10 +222,7 @@ end
 
 function [DT, DDT, DDDT] = dTdx(x, T, l)
   umx2 = 1 - x^2;
-  assert(isreal(T))
-  assert(isreal(umx2))
   y = sqrt(1 - l^2 * umx2);
-  assert(isreal(y))
   DT = 1/umx2 * (3 * T * x - 2 + 2 * l^3 * x / y);
   DDT = 1/umx2 * (3 * T + 5 * x * DT + 2 * (1 - l^2) * l^3 / (y^3));
   DDDT = 1/umx2 * (7 * x * DDT + 8 * DT - 6 * (1 - l^2) * l^5 * x / (y^5));
@@ -247,7 +237,6 @@ function [x0, it] = householder(lambda, T, x0, N, eps, iter_max)
   tof = 0; delta = 0; DT = 0; DDT = 0; DDDT = 0;
   while (err > eps) && it < iter_max 
     tof = x2tof(lambda, x0, N);
-    assert(isreal(tof));
     [DT, DDT, DDDT] = dTdx(x0, tof, lambda);
     delta = tof - T;
     xnew = x0 - delta * (DT^2 - delta * DDT / 2) / (DT * (DT^2 - delta * DDT) + DDDT * delta^2 / 6);

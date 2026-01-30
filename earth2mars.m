@@ -1,14 +1,14 @@
-% ang - angle in radians between earth and mars
+% initial_diff_ang - initial angle in degrees between earth and mars
 % tof - time of flight
-function []=earth2mars(ang, tof)
-  % clear all; 
+function []=earth2mars(initial_diff_ang, tof)
+  clearvars('*', '-except', 'initial_diff_ang', 'tof');
   % Astronomical unit (km)
   AU = 149.6e6;
   % Earth's position (AU)
   rE = [0, 1, 0]/norm([0,1,0]) * AU  / AU;
   % Mars's position (AU)
   % rM = [sin(pi*3/2), cos(pi*3/2), 0] * 228e6 / AU;
-  rM = [0.000000001 1 0]*228e6 / AU;
+  rM = [0 1 0]*228e6 / AU;
   
   % Longitude of the ascending node of Mars orbit with respect to Earth's (rad) 
   OmegaM = deg2rad(49.6); 
@@ -22,13 +22,12 @@ function []=earth2mars(ang, tof)
   
   
   hE = [0 0 1];
-  % hM = [0 sin(iM) cos(iM)] * [cos(OmegaM) -sin(OmegaM) 0; sin(OmegaM) cos(OmegaM) 0; 0 0 1];
+  hM = [0 0 1]
 
   % adjust the angle
   rM = rot(rM, rot(rE, hE, OmegaM), iM);
   hM = rot(hE, rM, iM);
-  rM = rot(rM, hM, ang)
-  % hM = hE;
+  rM = rot(rM, hM, deg2rad(initial_diff_ang));
 
   TE = 2*pi*sqrt(norm(rE)^3/muS)
   TM = 2*pi*sqrt(norm(rM)^3/muS)
@@ -39,7 +38,7 @@ function []=earth2mars(ang, tof)
   vE = vEs(1, :);
   vM = vMs(1, :);
   
-  [v0,v1, revs] = lambertian_solver(rE, rM, tof, muS, false, 100)  
+  [v0,v1, revs] = lambertian_solver(rE, rM, tof, muS, false, 4)  
 
   clf;
   figure(1);
@@ -65,8 +64,6 @@ function []=earth2mars(ang, tof)
     [xs, ys, zs] = plot_lambert(rE, v0(i+1, :), tof, muS, 100, 1);
     dV = delta_v(vE, vM, v0(i+1,:), v1(i+1,:))*AU/(24*60*60);
     plot3(xs, ys, zs, 'DisplayName', "right Lambert solution ("+num2str(i/2)+" revs) dV="+ num2str(dV)+"km/s", 'Color', p.Color);
-    % drav velocity vectors
-    % vec = quiver3(rE(1), rE(2), rE(3), v0(i, 1)*10, v0(i, 2)*10, v0(i, 3)*10);
   end
 
   % draw planets
