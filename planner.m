@@ -1,12 +1,13 @@
 % initial_diff_ang - angle in degrees betwen earth and 
 % max_revs - maximum numeber of revolutions to compute for
-function planner(initial_diff_ang, max_revs)
+% N - resolution parameter of the NxN porkchop plot
+function planner(initial_diff_ang, max_revs, N)
   arguments
     initial_diff_ang = 90
     max_revs = 10
+    N = 200
   end
-  clearvars('*', '-except', 'initial_diff_ang', 'max_revs');
-  N = 40;
+  clearvars('*', '-except', 'initial_diff_ang', 'max_revs', 'N');
 
   % astronomical unit (km)
   AU = 149.6e6;
@@ -38,6 +39,9 @@ function planner(initial_diff_ang, max_revs)
   TM = 2*pi*sqrt(norm(irM)^3/muS)
 
   Tsync = 1/abs(1/TM - 1/TE)
+  if max_revs > 0
+    Tsync = Tsync * 1.5
+  end
   
   % predicted optimal tof
   a = (norm(irE)+norm(irM))/2;
@@ -75,7 +79,7 @@ function planner(initial_diff_ang, max_revs)
       vM = rot(vMs(w, :), hM, 2*pi*tof/TM);
          
       % generate prograde and retrograde solutions to lambert's problem
-      [v0,v1,iters] = lambertian_solver(rE, rM, tof, muS, false, max_revs);
+      [v0,v1,iters] = lambertian_solver(rE, rM, tof, muS, false, max_revs-1);
       % [rv0,rv1,riters] = lambertian_solver(rE, rM, tof, muS, true, max_revs);
       % v0 = [v0 ; rv0];
       % v1 = [v1 ; rv1];
@@ -119,7 +123,7 @@ function planner(initial_diff_ang, max_revs)
 
   colormap turbo;
   
-  title("Earth-Mars transfer options (total delta V [km/s], for "+(max_revs+1)+" max revolutions)")
+  title("Earth-Mars transfer options (total delta V [km/s], for "+max_revs+" max revolutions)")
   ylabel("transfer time [days]");
   xlabel("departure date [year]");
 
