@@ -101,12 +101,12 @@ function [v1,v2, iters] = lambertian_solver(r1, r2, t, mu, cw, max_revs)
 
   % 3 - find all solutions in x,y
   % 3.1 - initial guess
-  if T >= T00
-    xs(1) = -(T - T00)/(T - T00 + 4);
+  if T >= T0
+    xs(1) = (T0/T)^(3/2)-1;
   elseif T <= T1
-    xs(1) = T1 * (T1 - T) / (2/5 * (1 - lambda^5) * T) + 1;
+    xs(1) = 5/2 * T1/T * (T1 - T) / (T*(1 - lambda^5)) + 1;
   else % T1 < T < T00
-    xs(1) = (T/T00)^(0.69314718055994529*log(T1/T00)) - 1;
+    xs(1) = (T0/T)^log2(T1/T00) - 1;
   end
 
   % 3.1.2 start Hoseholder iterations from x0 and find xs, ys
